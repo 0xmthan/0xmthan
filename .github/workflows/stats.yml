@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "20 5 * * *"
   workflow_dispatch:
+  # Redraw straight away when a new generator is released.
+  workflow_run:
+    workflows: [release]
+    types: [completed]
 
 permissions:
   contents: write
@@ -14,20 +18,26 @@ concurrency:
 
 jobs:
   render:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Keep in step with release.yml, which builds the binary.
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      - name: Build the generator
-        run: cargo build --release --locked
+      - name: Download the latest generator
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern stats --dir "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/stats"
 
       - name: Update the stats
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_LOGIN: ${{ github.repository_owner }}
-        run: ./target/release/stats
+        run: '"$RUNNER_TEMP/stats"'
 
       - name: Publish anything that moved
         run: |

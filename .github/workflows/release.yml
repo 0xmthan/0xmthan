@@ -1,0 +1,39 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "fonts/**"
+      - Cargo.toml
+      - Cargo.lock
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Keep in step with stats.yml: the binary links this image's glibc.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Build the generator
+        run: cargo build --release --locked
+
+      - name: Publish the binary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" target/release/stats \
+            --target "$GITHUB_SHA" --latest \
+            --title "build $GITHUB_RUN_NUMBER" --generate-notes
