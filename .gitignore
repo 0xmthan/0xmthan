@@ -1,4 +1,4 @@
-/stats
+/target/
 
 # Generated graphics. Kept out of local commits so hand-edits and the bot
 # never race; the workflow force-adds them, which is what puts them on GitHub.

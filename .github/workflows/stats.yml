@@ -20,17 +20,14 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      - name: Install Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
+      - name: Build the generator
+        run: cargo build --release --locked
 
       - name: Update the stats
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_LOGIN: ${{ github.repository_owner }}
-        run: go run ./cmd/stats
+        run: ./target/release/stats
 
       - name: Publish anything that moved
         run: |
