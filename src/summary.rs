@@ -19,6 +19,13 @@ pub struct Lang {
     pub repos: i64,
 }
 
+/// Contributions in one calendar month.
+pub struct MonthTotal {
+    /// As in "jan".
+    pub name: String,
+    pub total: i64,
+}
+
 /// One kind of contribution, over the last year and since the beginning.
 pub struct Activity {
     pub name: &'static str,
@@ -47,7 +54,10 @@ pub struct Summary {
     pub total_all_time: i64,
     pub active: usize,
     pub best_week: i64,
-    pub weekly: Vec<i64>,
+    /// The last twelve calendar months, this one included, oldest first.
+    pub monthly: Vec<MonthTotal>,
+    /// Whether it is winter.
+    pub winter: bool,
     /// Runs of consecutive days with at least one contribution.
     pub streak: usize,
     pub longest_streak: usize,
@@ -101,7 +111,11 @@ impl Summary {
             total_all_time,
             active: days.iter().filter(|d| d.count > 0).count(),
             best_week: weekly.iter().copied().max().unwrap_or(0),
-            weekly,
+            monthly: monthly(&days),
+            winter: matches!(
+                today.month(),
+                Month::December | Month::January | Month::February
+            ),
             streak,
             longest_streak,
             langs,
@@ -126,6 +140,22 @@ fn streaks(days: &[&Day]) -> (usize, usize) {
     let current = tail.iter().rev().take_while(|d| d.count > 0).count();
     let longest = days.split(|d| d.count == 0).map(<[_]>::len).max();
     (current, longest.unwrap_or(0))
+}
+
+fn monthly(days: &[&Day]) -> Vec<MonthTotal> {
+    let months: Vec<MonthTotal> = days
+        .chunk_by(|a, b| a.date.get(..7) == b.date.get(..7))
+        .filter_map(|month| {
+            let name = parse_date(&month[0].date)?.month().to_string();
+            Some(MonthTotal {
+                name: name[..3].to_lowercase(),
+                total: month.iter().map(|d| d.count).sum(),
+            })
+        })
+        .collect();
+    // A year of days starts partway through a thirteenth month.
+    let extra = months.len().saturating_sub(12);
+    months.into_iter().skip(extra).collect()
 }
 
 /// Totals for the complete weeks that ended before today.

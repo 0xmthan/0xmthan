@@ -17,7 +17,6 @@ struct Theme {
     emph: &'static str,
     dim: &'static str,
     rule: &'static str,
-    surface: &'static str,
 }
 
 const LIGHT: Theme = Theme {
@@ -25,7 +24,6 @@ const LIGHT: Theme = Theme {
     emph: "#1f2328",
     dim: "#656d76",
     rule: "#d8dee4",
-    surface: "#ffffff",
 };
 
 const DARK: Theme = Theme {
@@ -33,7 +31,6 @@ const DARK: Theme = Theme {
     emph: "#f0f6fc",
     dim: "#8b949e",
     rule: "#30363d",
-    surface: "#0d1117",
 };
 
 impl Theme {
@@ -43,11 +40,10 @@ impl Theme {
             emph,
             dim,
             rule,
-            surface,
         } = self;
         format!(
             ".d-f{{fill:{data}}}.d-s{{stroke:{data}}}.e-f{{fill:{emph}}}\
-             .m-f{{fill:{dim}}}.u-s{{stroke:{rule}}}.r{{stroke:{surface}}}"
+             .m-f{{fill:{dim}}}.u-s{{stroke:{rule}}}"
         )
     }
 }

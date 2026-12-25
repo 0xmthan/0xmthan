@@ -2,7 +2,7 @@
 
 <img src="./assets/about.svg" width="620" alt="Who I am, where I am, and what I work with"/>
 
-<img src="./assets/stats.svg" width="620" alt="Contributions in the last year, with a weekly sparkline"/>
+<img src="./assets/stats.svg" width="620" alt="Contributions in the last year, drawn as a mountain range with one peak per month"/>
 
 <img src="./assets/hd-projects.svg" width="620" alt="projects"/>
 
