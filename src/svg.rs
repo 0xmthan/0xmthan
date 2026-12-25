@@ -6,7 +6,6 @@ use std::ops::Add;
 use crate::fonts;
 
 pub const WIDTH: i64 = 620;
-pub const LEFT: i64 = 34;
 /// Default duration of a wipe, in seconds.
 pub const REVEAL: f64 = 1.3;
 

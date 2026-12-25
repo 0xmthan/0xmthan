@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use crate::summary::Summary;
-use crate::svg::{LEFT, MONTHS, WIDTH, delay, document, fade_group, text, title};
+use crate::svg::{MONTHS, WIDTH, delay, document, fade_group, text, title};
 
 /// Intensity as a character, quietest first.
 const RAMP: [&str; 5] = [" ", ":", "+", "#", "@"];
@@ -21,6 +21,8 @@ pub fn year(s: &Summary) -> String {
     const COL_W: usize = 2;
     const TOP: f64 = 44.0;
     const HEIGHT: i64 = 147;
+    /// Leaves room for the weekday names.
+    const GRID_X: i64 = 34;
 
     let row_y = |r: usize| TOP + r as f64 * LINE_H;
     let total_days: usize = s.weeks.iter().map(Vec::len).sum();
@@ -29,9 +31,9 @@ pub fn year(s: &Summary) -> String {
         0.10,
         format!(
             "{}{}",
-            title(LEFT, 16, "THE YEAR"),
+            title(0, 16, "THE YEAR"),
             text(
-                LEFT,
+                0,
                 32,
                 11,
                 format!("{} of {total_days} days had a contribution", s.active)
@@ -39,7 +41,7 @@ pub fn year(s: &Summary) -> String {
         ),
     );
 
-    let right = WIDTH - 6;
+    let right = WIDTH;
     p += &fade_group(
         1.30,
         format!(
@@ -75,7 +77,7 @@ pub fn year(s: &Summary) -> String {
                 r#"<text xml:space="preserve" x="{x}" y="{base:.1}" class="d-f" font-size="{size}">{line}</text></g>"#,
             ),
             r = r,
-            x = LEFT,
+            x = GRID_X,
             y = y,
             h = LINE_H,
             w = line.len() as f64 * CHAR_W,
@@ -87,26 +89,29 @@ pub fn year(s: &Summary) -> String {
     }
 
     for (r, name) in [(1, "mon"), (3, "wed"), (5, "fri")] {
-        p += &text(LEFT - 7, row_y(r) + SIZE - 0.6, 9, name)
+        p += &text(GRID_X - 7, row_y(r) + SIZE - 0.6, 9, name)
             .end()
             .to_string();
     }
 
-    // Month ticks, skipped when two would collide.
-    let (mut last_month, mut last_x) = (None, f64::NEG_INFINITY);
+    // A tick where each month starts. The grid can open on the last days of a
+    // month, whose label would collide with the next one, so that one is dropped.
+    let mut ticks: Vec<(f64, usize)> = Vec::new();
     for (i, week) in s.weeks.iter().enumerate() {
-        let Some(month) = week
+        let month = week
             .first()
-            .and_then(|d| d.date.get(5..7)?.parse::<usize>().ok())
-        else {
-            continue;
-        };
-        let x = LEFT as f64 + (i * COL_W) as f64 * CHAR_W;
-        if last_month != Some(month) && i + 1 < s.weeks.len() && x - last_x >= 34.0 {
-            p += &text(x, row_y(7) + 13.0, 9, MONTHS[month - 1]).to_string();
-            last_x = x;
+            .and_then(|d| d.date.get(5..7)?.parse::<usize>().ok());
+        if let Some(month) = month
+            && ticks.last().is_none_or(|&(_, last)| last != month)
+            && i + 1 < s.weeks.len()
+        {
+            ticks.push((GRID_X as f64 + (i * COL_W) as f64 * CHAR_W, month));
         }
-        last_month = Some(month);
+    }
+    for (i, &(x, month)) in ticks.iter().enumerate() {
+        if ticks.get(i + 1).is_none_or(|&(next, _)| next - x >= 34.0) {
+            p += &text(x, row_y(7) + 13.0, 9, MONTHS[month - 1]).to_string();
+        }
     }
 
     document(HEIGHT, &p)

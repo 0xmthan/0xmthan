@@ -9,7 +9,7 @@ mod year;
 
 pub use about::about;
 pub use bars::{activity, langs, repos, weekday};
-pub use cards::{social, streak};
+pub use cards::streak;
 pub use heading::heading;
 pub use stats::stats;
 pub use year::year;

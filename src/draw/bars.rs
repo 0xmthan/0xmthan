@@ -1,6 +1,6 @@
 use crate::summary::Summary;
 use crate::svg::{
-    LEFT, Num, Text, WIDTH, delay, document, fade_group, meter, peak, text, title, wipe,
+    Num, Text, WIDTH, advance, delay, document, fade_group, meter, peak, text, title, wipe,
 };
 
 struct Row {
@@ -30,12 +30,12 @@ impl Layout {
     }
 
     fn draw(&self, rows: Vec<Row>) -> String {
-        let bar_x = LEFT + self.name_w;
+        let bar_x = self.name_w;
         let bar_max = WIDTH - bar_x - self.value_w - 10;
         let n = rows.len() as i64;
         let height = 20 + n.max(1) * self.pitch + 6;
 
-        let mut p = fade_group(0.10, title(LEFT, 12, self.title));
+        let mut p = fade_group(0.10, title(0, 12, self.title));
         if rows.is_empty() {
             return document(height, &p);
         }
@@ -73,7 +73,7 @@ pub fn activity(s: &Summary) -> String {
         stagger: 0.06,
     };
     let rows = s.activity.iter().enumerate().map(|(i, r)| Row {
-        label: text(LEFT, layout.y(i) + 8, 11, &r.name).emph(),
+        label: text(0, layout.y(i) + 8, 11, &r.name).emph(),
         shown: r.value.to_string(),
         value: r.value,
     });
@@ -82,22 +82,28 @@ pub fn activity(s: &Summary) -> String {
 
 /// Top starred repos, language in dim ink.
 pub fn repos(s: &Summary) -> String {
+    const NAME_W: i64 = 250;
     let layout = Layout {
         clip: "rr",
         title: "TOP REPOS",
-        name_w: 210,
+        name_w: NAME_W,
         value_w: 34,
         first: 24,
         pitch: 24,
         stagger: 0.06,
     };
     let rows = s.top_repos.iter().enumerate().map(|(i, r)| {
-        let mut name = clamp(&r.name, 22);
+        let lang_w = r
+            .lang
+            .as_ref()
+            .map_or(0.0, |l| advance(l, 10) + advance("  ", 11));
+        let room = (NAME_W - 10) as f64 - lang_w;
+        let mut name = clamp(&r.name, (room / advance("0", 11)) as usize);
         if let Some(lang) = &r.lang {
             name += &format!(r#"  <tspan class="m-f" font-size="10">{lang}</tspan>"#);
         }
         Row {
-            label: text(LEFT, layout.y(i) + 8, 11, name).emph(),
+            label: text(0, layout.y(i) + 8, 11, name).emph(),
             shown: format!("&#9733; {}", r.stars),
             value: r.stars,
         }
@@ -123,7 +129,7 @@ pub fn weekday(s: &Summary) -> String {
         .zip(s.by_weekday)
         .enumerate()
         .map(|(i, (name, value))| {
-            let label = text(LEFT, layout.y(i) + 8, 11, name);
+            let label = text(0, layout.y(i) + 8, 11, name);
             Row {
                 label: if value == top { label.emph() } else { label },
                 shown: value.to_string(),
@@ -138,18 +144,13 @@ pub fn langs(s: &Summary) -> String {
     const NAME_W: i64 = 82;
     const PITCH: i64 = 22;
     let rows = s.by_size.len().max(s.by_repo.len()).max(1) as i64;
-    let col_w = (WIDTH - LEFT - 30) as f64 / 2.0;
+    let col_w = (WIDTH - 30) as f64 / 2.0;
     let bar_max = col_w - NAME_W as f64 - 44.0;
 
     let total = s.by_size.iter().map(|c| c.value).sum::<i64>().max(1);
     let groups = [
-        (Num::Int(LEFT), "rl0", "BY BYTES", &s.by_size),
-        (
-            Num::Float(LEFT as f64 + col_w + 30.0),
-            "rl1",
-            "BY REPOS",
-            &s.by_repo,
-        ),
+        (Num::Int(0), "rl0", "BY BYTES", &s.by_size),
+        (Num::Float(col_w + 30.0), "rl1", "BY REPOS", &s.by_repo),
     ];
 
     let mut p = String::new();
@@ -180,7 +181,7 @@ pub fn langs(s: &Summary) -> String {
                 format!(
                     "{}{}",
                     text(x, y + 8, 11, clamp(&c.name.to_lowercase(), 11)).emph(),
-                    text(x.value() + col_w - 6.0, y + 8, 11, shown).end(),
+                    text(x.value() + col_w, y + 8, 11, shown).end(),
                 ),
             );
             p += &meter(id, bar_x.value(), y, bar_max, c.value, top);
@@ -190,7 +191,10 @@ pub fn langs(s: &Summary) -> String {
     document(26 + rows * PITCH + 6, &p)
 }
 
-/// The first `n` characters of `s`.
+/// `s` cut to at most `n` characters, ending in dots if anything was lost.
 fn clamp(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
+    if s.chars().count() <= n {
+        return s.into();
+    }
+    s.chars().take(n.saturating_sub(3)).collect::<String>() + "..."
 }

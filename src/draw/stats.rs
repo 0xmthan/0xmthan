@@ -5,29 +5,29 @@ use crate::svg::{REVEAL, WIDTH, delay, document, fade, fade_for, fade_group, pea
 
 /// Hero number, two secondary counts, weekly sparkline.
 pub fn stats(s: &Summary) -> String {
-    const HEIGHT: i64 = 148;
-    const BASE: i64 = HEIGHT - 10;
-    const TOP: i64 = HEIGHT - 58;
+    const HEIGHT: i64 = 172;
+    const BASE: i64 = HEIGHT - 24;
+    const TOP: i64 = 80;
     const SPAN: i64 = BASE - TOP;
 
     let mut p = fade_group(
         0.10,
         format!(
             "{}{}",
-            text(0, 50, 52, s.total).emph().bold(),
-            text(0, 72, 12, "contributions in the last year"),
+            text(0, 36, 40, s.total).emph().bold(),
+            text(0, 56, 12, "contributions in the last year"),
         ),
     );
 
     let secondary = [(s.active as i64, "active days"), (s.best_week, "best week")];
     for (i, (value, name)) in secondary.into_iter().enumerate() {
-        let y = i as i64 * 40;
+        let x = WIDTH - (1 - i as i64) * 110;
         p += &fade_group(
             delay(0.30, 0.12, i),
             format!(
                 "{}{}",
-                text(WIDTH, 30 + y, 19, value).emph().end().bold(),
-                text(WIDTH, 47 + y, 11, name).end(),
+                text(x, 36, 19, value).emph().end().bold(),
+                text(x, 56, 11, name).end(),
             ),
         );
     }
@@ -43,7 +43,8 @@ pub fn stats(s: &Summary) -> String {
 
     let weekly: &[i64] = if s.weekly.is_empty() { &[0] } else { &s.weekly };
     let top = peak(weekly.iter().copied()) as f64;
-    let step = WIDTH as f64 / (weekly.len() - 1).max(1) as f64;
+    // Stops short of the edge so the end dot fits.
+    let step = (WIDTH - 6) as f64 / (weekly.len() - 1).max(1) as f64;
     let points: Vec<(f64, f64)> = weekly
         .iter()
         .enumerate()
@@ -70,7 +71,7 @@ pub fn stats(s: &Summary) -> String {
             r#"<path d="M0.0 {base:.1}L{line}L{end_x:.1} {base:.1}Z" class="w"/>"#,
             r#"<path d="M{line}" class="d-s" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>"#,
             r#"</g>{cursor}"#,
-            r#"<circle cx="{dot_x:.1}" cy="{end_y:.1}" r="4.5" class="e-f r" stroke-width="2" opacity="0">{fade}</circle>"#,
+            r#"<circle cx="{end_x:.1}" cy="{end_y:.1}" r="4.5" class="e-f r" stroke-width="2" opacity="0">{fade}</circle>"#,
         ),
         clip = clip,
         base = base,
@@ -78,7 +79,6 @@ pub fn stats(s: &Summary) -> String {
         end_x = end_x,
         end_y = end_y,
         cursor = cursor,
-        dot_x = end_x - 2.0,
         fade = fade_for(0.50 + REVEAL, 0.35),
     );
 

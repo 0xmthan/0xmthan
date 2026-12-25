@@ -37,8 +37,7 @@ fn run() -> Result<()> {
 
     let mut files = vec![
         ("stats.svg".to_string(), draw::stats(&s)),
-        ("about.svg".to_string(), draw::about(&login)),
-        ("social.svg".to_string(), draw::social(&s)),
+        ("about.svg".to_string(), draw::about(&login, &s)),
         ("streak.svg".to_string(), draw::streak(&s)),
         ("langs.svg".to_string(), draw::langs(&s)),
         ("weekday.svg".to_string(), draw::weekday(&s)),
@@ -46,7 +45,7 @@ fn run() -> Result<()> {
         ("repos.svg".to_string(), draw::repos(&s)),
         ("activity.svg".to_string(), draw::activity(&s)),
     ];
-    for word in ["about", "projects", "social", "activity", "stats"] {
+    for word in ["projects", "activity", "stats"] {
         files.push((format!("hd-{word}.svg"), draw::heading(word)));
     }
     files.sort();
