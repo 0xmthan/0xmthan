@@ -1,6 +1,6 @@
 //! The embedded typeface, inlined as data URIs. An external font URL cannot
 //! work: these SVGs load through <img>, and browsers refuse subresources for an
-//! image document. Inlining also pins the 0.600em advance the year grid assumes.
+//! image document. Inlining also pins the 0.600em advance the layout assumes.
 
 use std::sync::LazyLock;
 

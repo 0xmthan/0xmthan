@@ -102,23 +102,38 @@ struct Peak {
     best: bool,
 }
 
-/// One mountain per month, spread so that the outer two just fit.
+/// One mountain per month, spread as wide as they all fit.
 fn peaks(months: &[MonthTotal]) -> Vec<Peak> {
     let top = peak(months.iter().map(|m| m.total));
     let height = |m: &MonthTotal| {
         let rows = m.total as f64 / top as f64 * TALLEST as f64;
         (rows.round() as i64).max(1)
     };
-    let first = months.first().map_or(1, height);
-    let last = COLS - 1 - months.last().map_or(1, height);
     let gaps = months.len().saturating_sub(1).max(1) as f64;
+    let (mut first, mut last) = (1, COLS - 2);
+    let col = |i: usize, first: i64, last: i64| {
+        first + ((last - first) as f64 * i as f64 / gaps).round() as i64
+    };
+    // Not only the outer two matter: a tall one next to them can reach further.
+    for _ in 0..TALLEST {
+        let feet = |(i, m)| {
+            (
+                col(i, first, last) - height(m),
+                col(i, first, last) + height(m),
+            )
+        };
+        let left = months.iter().enumerate().any(|m| feet(m).0 < 0);
+        let right = months.iter().enumerate().any(|m| feet(m).1 >= COLS);
+        first += i64::from(left);
+        last -= i64::from(right);
+    }
     months
         .iter()
         .enumerate()
         .map(|(i, m)| Peak {
             month: m.name.clone(),
             height: height(m),
-            col: first + ((last - first) as f64 * i as f64 / gaps).round() as i64,
+            col: col(i, first, last),
             best: m.total == top,
         })
         .collect()
@@ -256,4 +271,27 @@ fn noise(x: i64, y: i64, seed: i64) -> u64 {
     n = (n ^ (n >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     n = (n ^ (n >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     n ^ (n >> 31)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mountains_fit_whichever_month_is_best() {
+        for best in 0..12 {
+            for quiet in [1, 50] {
+                let months: Vec<MonthTotal> = (0..12)
+                    .map(|i| MonthTotal {
+                        name: "jan".into(),
+                        total: if i == best { 100 } else { quiet },
+                    })
+                    .collect();
+                for p in peaks(&months) {
+                    assert!(p.col - p.height + 1 >= 0, "month {best} is cut off");
+                    assert!(p.col + p.height < COLS, "month {best} is cut off");
+                }
+            }
+        }
+    }
 }

@@ -1,6 +1,7 @@
 mod draw;
 mod fonts;
 mod github;
+mod octopus;
 mod summary;
 mod svg;
 
@@ -29,13 +30,16 @@ fn write(path: &Path, svg: &str) -> io::Result<bool> {
 
 fn run() -> Result<()> {
     let token = var("GITHUB_TOKEN").ok_or("GITHUB_TOKEN is not set")?;
-    // Optional: one that can read private repos, to count their languages
-    // and commit hours.
-    let commits_token = var("COMMITS_TOKEN").unwrap_or_else(|| token.clone());
+    // One that can read private repos. Without it, the graphics that count them
+    // are left as they are, rather than dropping to public numbers.
+    let commits_token = var("COMMITS_TOKEN");
     let login = var("GH_LOGIN").unwrap_or_else(|| "0xmthan".into());
     let out_dir = PathBuf::from(var("OUT_DIR").unwrap_or_else(|| "assets".into()));
 
-    let s = Summary::new(&login, github::fetch(&login, &token, &commits_token)?);
+    let s = Summary::new(
+        &login,
+        github::fetch(&login, &token, commits_token.as_deref())?,
+    );
     fs::create_dir_all(&out_dir)?;
 
     let mut files = vec![
@@ -43,9 +47,11 @@ fn run() -> Result<()> {
         ("about.svg".to_string(), draw::about(&login, &s)),
         ("repos.svg".to_string(), draw::projects(&login, &s)),
         ("recent.svg".to_string(), draw::recent(&login, &s)),
-        ("activity.svg".to_string(), draw::activity(&s)),
     ];
     // Without fresh data, the last drawing stays up.
+    if let Some(kinds) = &s.activity {
+        files.push(("activity.svg".to_string(), draw::activity(&s, kinds)));
+    }
     if let Some(langs) = &s.langs {
         files.push(("langs.svg".to_string(), draw::langs(langs)));
     }
@@ -64,15 +70,7 @@ fn run() -> Result<()> {
         }
     }
 
-    println!(
-        "{} contributions, {} active days, best week {}",
-        s.total, s.active, s.best_week
-    );
-    if changed.is_empty() {
-        println!("updated: nothing");
-    } else {
-        println!("updated: {}", changed.join(", "));
-    }
+    print!("{}", octopus::octopus(&changed));
     Ok(())
 }
 

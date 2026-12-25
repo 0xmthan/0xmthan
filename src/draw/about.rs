@@ -1,7 +1,7 @@
 use crate::summary::Summary;
 use crate::svg::{WIDTH, advance, delay, document, fade_group, text};
 
-// The profile card's copy. Nothing here comes from the API. Every block sizes to
+// The profile card's copy. Every block sizes to
 // its contents, so adding a fact or a tag just grows the card.
 //
 // Two rules when editing: write ampersands as &amp;, since the text is emitted
@@ -37,7 +37,7 @@ const TAGS: &[&str] = &[
 
 const TAG_SIZE: i64 = 11;
 
-/// Name, bio, quick facts, tag cloud, each running the full width of the page.
+/// Name, bio, quick facts, tags, each running the full width of the page.
 pub fn about(login: &str, s: &Summary) -> String {
     const NAME_SIZE: i64 = 26;
     const NAME_Y: i64 = 32;

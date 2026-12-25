@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use time::{Date, Duration, Month, OffsetDateTime};
 
-use crate::github::{Contributions, Day, PrivateRepo, Repo, RepoCommits, User};
+use crate::github::{Contributions, Day, Extra, PrivateRepo, Repo, RepoCommits, User};
 
 /// Istanbul, all year round: Turkey has no daylight saving time.
 const UTC_OFFSET: i64 = 3;
@@ -66,7 +66,8 @@ pub struct Summary {
     pub langs: Option<Vec<Lang>>,
     pub top_repos: Vec<RepoStat>,
     pub recent_repos: Vec<RepoStat>,
-    pub activity: [Activity; 4],
+    /// Public and private. None if the private part could not be fetched.
+    pub activity: Option<[Activity; 4]>,
     /// None if the commit times could not be fetched.
     pub hours: Option<[Hours; 3]>,
     pub followers: i64,
@@ -77,24 +78,28 @@ pub struct Summary {
 impl Summary {
     pub fn new(login: &str, user: User) -> Self {
         let today = OffsetDateTime::now_utc().date();
-        let activity = activity(&user.contributions_collection, &user.years);
         let total_all_time = user
             .years
             .iter()
             .map(|y| y.contribution_calendar.total_contributions)
             .sum();
-        let calendar = user.contributions_collection.contribution_calendar;
         let repos = user.repositories.nodes;
-        let (langs, hours) = user
-            .extra
-            .map(|extra| {
-                let committed = &user.contributions_collection.by_repo;
-                (
-                    languages(&repos, committed, &extra.private_repos, login),
-                    hours(&extra.commit_times, today),
-                )
-            })
-            .unzip();
+        let extra = user.extra.map(|extra| {
+            let committed = &user.contributions_collection.by_repo;
+            let hours = hours(&extra.commit_times, today);
+            // The same commits as the last clock, so that the two agree.
+            let commits = hours[2].counts.iter().sum();
+            (
+                languages(&repos, committed, &extra.private_repos, login),
+                activity(&user.contributions_collection, &user.years, &extra, commits),
+                hours,
+            )
+        });
+        let (langs, activity, hours) = match extra {
+            Some((langs, activity, hours)) => (Some(langs), Some(activity), Some(hours)),
+            None => (None, None, None),
+        };
+        let calendar = user.contributions_collection.contribution_calendar;
 
         let weeks: Vec<Vec<Day>> = calendar
             .weeks
@@ -261,19 +266,38 @@ fn parse_date(iso: &str) -> Option<Date> {
     Date::from_calendar_date(year, Month::try_from(month).ok()?, day).ok()
 }
 
-fn activity(year: &Contributions, years: &[Contributions]) -> [Activity; 4] {
-    type Kind = (&'static str, fn(&Contributions) -> i64);
-    let kinds: [Kind; 4] = [
-        ("commits", |c| c.total_commit_contributions),
-        ("issues", |c| c.total_issue_contributions),
-        ("pull requests", |c| c.total_pull_request_contributions),
-        ("reviews", |c| c.total_pull_request_review_contributions),
-    ];
-    kinds.map(|(name, count)| Activity {
-        name,
-        year: count(year),
-        all_time: years.iter().map(count).sum(),
-    })
+/// Adds the user's own private repos to what the contributions API reports.
+fn activity(
+    year: &Contributions,
+    years: &[Contributions],
+    extra: &Extra,
+    commits: i64,
+) -> [Activity; 4] {
+    let all_time = |count: fn(&Contributions) -> i64| years.iter().map(count).sum::<i64>();
+    let private = &extra.private_threads;
+    [
+        Activity {
+            name: "commits",
+            year: commits,
+            all_time: all_time(|c| c.total_commit_contributions) + extra.private_commits,
+        },
+        Activity {
+            name: "issues",
+            year: year.total_issue_contributions + private.issues_year.count,
+            all_time: all_time(|c| c.total_issue_contributions) + private.issues.count,
+        },
+        Activity {
+            name: "pull requests",
+            year: year.total_pull_request_contributions + private.pulls_year.count,
+            all_time: all_time(|c| c.total_pull_request_contributions) + private.pulls.count,
+        },
+        Activity {
+            name: "reviews",
+            year: year.total_pull_request_review_contributions + private.reviews_year.count,
+            all_time: all_time(|c| c.total_pull_request_review_contributions)
+                + private.reviews.count,
+        },
+    ]
 }
 
 fn hours(times: &[String], today: Date) -> [Hours; 3] {
@@ -300,4 +324,54 @@ fn hours(times: &[String], today: Date) -> [Hours; 3] {
         }
         Hours { name, counts }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Consecutive days from `start` with the given counts.
+    fn days(start: &str, counts: &[i64]) -> Vec<Day> {
+        let start = parse_date(start).unwrap();
+        (0..)
+            .zip(counts)
+            .map(|(i, &count)| Day {
+                count,
+                date: (start + Duration::days(i)).to_string(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn streak_survives_an_unfinished_day() {
+        let streaks =
+            |counts: &[i64]| super::streaks(&days("2026-01-01", counts).iter().collect::<Vec<_>>());
+        assert_eq!(streaks(&[1, 1, 1, 0, 1, 1, 0]), (2, 3));
+        assert_eq!(streaks(&[1, 1, 0, 0]), (0, 2));
+        assert_eq!(streaks(&[]), (0, 0));
+    }
+
+    #[test]
+    fn months_drop_the_partial_thirteenth() {
+        let days = days("2026-01-02", &[1; 365]);
+        let months = monthly(&days.iter().collect::<Vec<_>>());
+        let names: Vec<&str> = months.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names.len(), 12);
+        assert_eq!((names[0], names[11]), ("feb", "jan"));
+        assert_eq!((months[0].total, months[11].total), (28, 1));
+    }
+
+    #[test]
+    fn hours_are_local() {
+        let today = parse_date("2026-06-15").unwrap();
+        let times = [
+            "2026-06-14T22:30:00Z",
+            "2026-06-08T20:59:00Z",
+            "2026-06-08T21:00:00Z",
+        ];
+        let [week, quarter, _] = hours(&times.map(String::from), today);
+        // 01:30 today, 23:59 a week ago and midnight six days ago.
+        assert_eq!((week.counts[1], week.counts[23], week.counts[0]), (1, 0, 1));
+        assert_eq!(quarter.counts[23], 1);
+    }
 }

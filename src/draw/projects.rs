@@ -83,7 +83,9 @@ fn shorten(s: &str, n: usize) -> String {
     }
     // One extra character, so a word that ends exactly at the limit survives.
     let head: String = s.chars().take(n.saturating_sub(1)).collect();
-    let end = head.rfind(' ').unwrap_or(0);
+    let Some(end) = head.rfind(' ') else {
+        return clamp(s, n);
+    };
     head[..end]
         .trim_end_matches([' ', ',', '.', ':'])
         .to_string()
@@ -112,5 +114,18 @@ fn extension(lang: &str) -> &'static str {
         "swift" => ".swift",
         "typescript" => ".ts",
         _ => "",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shorten;
+
+    #[test]
+    fn shortens_between_words() {
+        assert_eq!(shorten("some random notes", 17), "some random notes");
+        assert_eq!(shorten("some random notes", 13), "some random..");
+        assert_eq!(shorten("some, random notes", 10), "some..");
+        assert_eq!(shorten("https://example.com/long", 10), "https://..");
     }
 }

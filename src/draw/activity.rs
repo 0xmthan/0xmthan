@@ -1,9 +1,9 @@
-use crate::summary::Summary;
+use crate::summary::{Activity, Summary};
 use crate::svg::{WIDTH, delay, document, fade_group, text, title};
 
 /// Commits, issues, pull requests, reviews and the current streak: the last year
 /// in big numbers, with all time or the longest streak underneath.
-pub fn activity(s: &Summary) -> String {
+pub fn activity(s: &Summary, kinds: &[Activity]) -> String {
     let all_time = format!(
         r#"<tspan class="e-f">{}</tspan> contributions all time"#,
         s.total_all_time
@@ -17,8 +17,7 @@ pub fn activity(s: &Summary) -> String {
         ),
     );
 
-    let mut cells: Vec<(i64, &str, String)> = s
-        .activity
+    let mut cells: Vec<(i64, &str, String)> = kinds
         .iter()
         .map(|a| (a.year, a.name, format!("{} all time", a.all_time)))
         .collect();
