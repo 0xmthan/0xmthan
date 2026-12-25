@@ -8,18 +8,14 @@
 
 <img src="./assets/repos.svg" width="620" alt="My top repositories by stars, with language and description"/>
 
+<img src="./assets/recent.svg" width="620" alt="The repositories I worked on most recently"/>
+
 <img src="./assets/hd-activity.svg" width="620" alt="activity"/>
 
-<img src="./assets/activity.svg" width="620" alt="Contribution mix: commits, pull requests, reviews, issues"/>
+<img src="./assets/activity.svg" width="620" alt="Commits, issues, pull requests, reviews and streak, last year and all time"/>
 
-<img src="./assets/hd-stats.svg" width="620" alt="stats"/>
+<img src="./assets/langs.svg" width="620" alt="Main languages of the repositories I work on"/>
 
-<img src="./assets/streak.svg" width="620" alt="Current and longest contribution streak"/>
-
-<img src="./assets/langs.svg" width="620" alt="Top languages by bytes and by repository count"/>
-
-<img src="./assets/weekday.svg" width="620" alt="Contributions by weekday, Monday first"/>
-
-<img src="./assets/year.svg" width="620" alt="The last year, one character per day"/>
+<img src="./assets/hours.svg" width="620" alt="Commits by hour of the day, over the last 7 days, 3 months and year"/>
 
 </div>

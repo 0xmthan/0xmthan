@@ -29,23 +29,30 @@ fn write(path: &Path, svg: &str) -> io::Result<bool> {
 
 fn run() -> Result<()> {
     let token = var("GITHUB_TOKEN").ok_or("GITHUB_TOKEN is not set")?;
+    // Optional: one that can read private repos, to count their languages
+    // and commit hours.
+    let commits_token = var("COMMITS_TOKEN").unwrap_or_else(|| token.clone());
     let login = var("GH_LOGIN").unwrap_or_else(|| "0xmthan".into());
     let out_dir = PathBuf::from(var("OUT_DIR").unwrap_or_else(|| "assets".into()));
 
-    let s = Summary::new(github::fetch(&login, &token)?);
+    let s = Summary::new(&login, github::fetch(&login, &token, &commits_token)?);
     fs::create_dir_all(&out_dir)?;
 
     let mut files = vec![
         ("stats.svg".to_string(), draw::stats(&s)),
         ("about.svg".to_string(), draw::about(&login, &s)),
-        ("streak.svg".to_string(), draw::streak(&s)),
-        ("langs.svg".to_string(), draw::langs(&s)),
-        ("weekday.svg".to_string(), draw::weekday(&s)),
-        ("year.svg".to_string(), draw::year(&s)),
         ("repos.svg".to_string(), draw::projects(&login, &s)),
+        ("recent.svg".to_string(), draw::recent(&login, &s)),
         ("activity.svg".to_string(), draw::activity(&s)),
     ];
-    for word in ["projects", "activity", "stats"] {
+    // Without fresh data, the last drawing stays up.
+    if let Some(langs) = &s.langs {
+        files.push(("langs.svg".to_string(), draw::langs(langs)));
+    }
+    if let Some(hours) = &s.hours {
+        files.push(("hours.svg".to_string(), draw::hours(hours)));
+    }
+    for word in ["projects", "activity"] {
         files.push((format!("hd-{word}.svg"), draw::heading(word)));
     }
     files.sort();

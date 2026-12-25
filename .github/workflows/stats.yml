@@ -36,6 +36,8 @@ jobs:
       - name: Update the stats
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Read-only access to private repos, for languages and commit hours. Optional.
+          COMMITS_TOKEN: ${{ secrets.COMMITS_TOKEN }}
           GH_LOGIN: ${{ github.repository_owner }}
         run: '"$RUNNER_TEMP/stats"'
 

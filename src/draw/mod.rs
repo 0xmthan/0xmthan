@@ -1,17 +1,17 @@
 //! One function per graphic, each returning a complete SVG document.
 
 mod about;
-mod bars;
-mod cards;
+mod activity;
 mod heading;
+mod hours;
+mod langs;
 mod projects;
 mod stats;
-mod year;
 
 pub use about::about;
-pub use bars::{activity, langs, weekday};
-pub use cards::streak;
+pub use activity::activity;
 pub use heading::heading;
-pub use projects::projects;
+pub use hours::hours;
+pub use langs::langs;
+pub use projects::{projects, recent};
 pub use stats::stats;
-pub use year::year;

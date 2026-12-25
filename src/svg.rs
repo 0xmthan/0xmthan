@@ -9,10 +9,6 @@ pub const WIDTH: i64 = 620;
 /// Default duration of a wipe, in seconds.
 pub const REVEAL: f64 = 1.3;
 
-pub const MONTHS: [&str; 12] = [
-    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-];
-
 const MONO: &str = "JBMono,ui-monospace,SFMono-Regular,Menlo,Consolas,\
                     &apos;Liberation Mono&apos;,monospace";
 
@@ -25,9 +21,9 @@ struct Theme {
 }
 
 const LIGHT: Theme = Theme {
-    data: "#6e7681",
-    emph: "#424a53",
-    dim: "#8c959f",
+    data: "#57606a",
+    emph: "#1f2328",
+    dim: "#656d76",
     rule: "#d8dee4",
     surface: "#ffffff",
 };
@@ -232,6 +228,13 @@ impl Text {
         }
     }
 
+    pub fn middle(self) -> Self {
+        Text {
+            anchor: r#" text-anchor="middle""#,
+            ..self
+        }
+    }
+
     pub fn end(self) -> Self {
         Text {
             anchor: r#" text-anchor="end""#,
@@ -256,34 +259,6 @@ impl fmt::Display for Text {
             r#"<text x="{x}" y="{y}" class="{class}" font-size="{size}"{anchor}{extra}>{body}</text>"#
         )
     }
-}
-
-/// A horizontal bar: rounded data-end, square baseline. Bars too short to round
-/// are dropped rather than drawn as a nub.
-fn hbar(x: f64, y: f64, w: f64, class: &str) -> String {
-    const H: f64 = 7.0;
-    if w <= 0.6 {
-        return String::new();
-    }
-    let r = w.min(3.0);
-    let (right, bottom) = (x + w, y + H);
-    format!(
-        r#"<path d="M{x:.1} {y:.1}H{:.1}Q{right:.1} {y:.1} {right:.1} {:.1}V{:.1}Q{right:.1} {bottom:.1} {:.1} {bottom:.1}H{x:.1}Z" class="{class}"/>"#,
-        right - r,
-        y + r,
-        bottom - r,
-        right - r,
-    )
-}
-
-/// A bar filled to `value / top` over its full-width track, revealed by `clip`.
-pub fn meter(clip: &str, x: f64, y: i64, max: f64, value: i64, top: i64) -> String {
-    let y = y as f64;
-    format!(
-        r#"<g clip-path="url(#{clip})">{}{}</g>"#,
-        hbar(x, y, max, "w"),
-        hbar(x, y, max * value as f64 / top as f64, "d-f"),
-    )
 }
 
 /// The largest value, or 1 when there is nothing to scale against.

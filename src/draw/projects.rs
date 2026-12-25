@@ -1,4 +1,4 @@
-use crate::summary::Summary;
+use crate::summary::{RepoStat, Summary};
 use crate::svg::{WIDTH, advance, clamp, delay, document, escape, fade_group, text, wipe};
 
 const SIZE: i64 = 11;
@@ -7,33 +7,46 @@ const FIRST: i64 = 38;
 /// Longest name shown, dots included.
 const NAME_MAX: usize = 18;
 
-/// The top starred repos as the output of the command that finds them: stars, name with its main
-/// language as the file extension, description. Columns fit their contents and
-/// the description gets the rest.
+/// The top starred repos, led by their stars.
 pub fn projects(login: &str, s: &Summary) -> String {
+    listing(login, "stars", &s.top_repos, |r| r.stars.to_string())
+}
+
+/// The repos last pushed to, led by how long ago that was.
+pub fn recent(login: &str, s: &Summary) -> String {
+    listing(login, "updated", &s.recent_repos, |r| match r.idle {
+        Some(..=0) => "today".into(),
+        Some(days) if days < 100 => format!("{days}d ago"),
+        Some(days) => format!("{}mo ago", days / 30),
+        None => "-".into(),
+    })
+}
+
+/// Repos as the output of the command that finds them: a lead column, the name
+/// with its main language as the file extension, the description. Columns fit
+/// their contents and the description gets the rest.
+fn listing(login: &str, sort: &str, repos: &[RepoStat], lead: fn(&RepoStat) -> String) -> String {
     let char_w = advance("0", SIZE);
     let gap = 2.0 * char_w;
     let column = |longest: Option<usize>| longest.unwrap_or(0) as f64 * char_w;
 
-    let files: Vec<(String, &str)> = s
-        .top_repos
+    let rows: Vec<(String, String, &str)> = repos
         .iter()
         .map(|r| {
             let ext = r.lang.as_deref().map_or("", extension);
-            (clamp(&r.name, NAME_MAX), ext)
+            (lead(r), clamp(&r.name, NAME_MAX), ext)
         })
         .collect();
 
-    let stars = s.top_repos.iter().map(|r| r.stars.to_string().len());
-    let stars_end = column(stars.max());
-    let name_x = stars_end + gap;
-    let lengths = files
+    let lead_end = column(rows.iter().map(|(lead, ..)| lead.len()).max());
+    let name_x = lead_end + gap;
+    let lengths = rows
         .iter()
-        .map(|(name, ext)| name.chars().count() + ext.len());
+        .map(|(_, name, ext)| name.chars().count() + ext.len());
     let about_x = name_x + column(lengths.max()) + gap;
     let room = ((WIDTH as f64 - about_x) / char_w) as usize;
 
-    let command = format!("gh search repos --owner {login} --sort stars");
+    let command = format!("gh search repos --owner {login} --sort {sort}");
     let command_w = advance(&command, SIZE) + gap;
     let (clip, cursor) = wipe("rp", (0.into(), 2), (command_w.into(), 14), 0.10, 0.7);
     let mut p = format!(
@@ -46,7 +59,7 @@ pub fn projects(login: &str, s: &Summary) -> String {
         ),
     );
 
-    for (i, (repo, (name, ext))) in s.top_repos.iter().zip(&files).enumerate() {
+    for (i, (repo, (lead, name, ext))) in repos.iter().zip(&rows).enumerate() {
         let y = FIRST + i as i64 * LINE;
         let file = format!(r#"{name}<tspan class="m-f">{ext}</tspan>"#);
         let about = shorten(repo.about.as_deref().unwrap_or("-"), room);
@@ -54,13 +67,13 @@ pub fn projects(login: &str, s: &Summary) -> String {
             delay(0.85, 0.06, i),
             format!(
                 "{}{}{}",
-                text(stars_end, y, SIZE, repo.stars).end(),
+                text(lead_end, y, SIZE, lead).end(),
                 text(name_x, y, SIZE, file).emph(),
                 text(about_x, y, SIZE, escape(&about)),
             ),
         );
     }
-    document(FIRST + s.top_repos.len() as i64 * LINE + 4, &p)
+    document(FIRST + repos.len() as i64 * LINE + 4, &p)
 }
 
 /// `s` cut to at most `n` characters between words, ending in two dots.

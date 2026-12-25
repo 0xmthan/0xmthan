@@ -3,34 +3,33 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
-use time::OffsetDateTime;
+use time::{Date, Duration, Month, OffsetDateTime};
 
-use crate::github::{Contributions, Day, Repo, User};
+use crate::github::{Contributions, Day, PrivateRepo, Repo, RepoCommits, User};
 
-/// A run of consecutive days with at least one contribution.
-#[derive(Clone, Default)]
-pub struct Streak {
-    pub length: usize,
-    pub start: String,
-    pub end: String,
-}
+/// Istanbul, all year round: Turkey has no daylight saving time.
+const UTC_OFFSET: i64 = 3;
 
-impl Streak {
-    fn of(run: &[&Day]) -> Self {
-        match (run.first(), run.last()) {
-            (Some(first), Some(last)) => Streak {
-                length: run.len(),
-                start: first.date.clone(),
-                end: last.date.clone(),
-            },
-            _ => Streak::default(),
-        }
-    }
-}
+/// How many repos each list shows.
+const LISTED: usize = 6;
 
-pub struct Count {
+pub struct Lang {
     pub name: String,
-    pub value: i64,
+    /// Repos it is the main language of.
+    pub repos: i64,
+}
+
+/// One kind of contribution, over the last year and since the beginning.
+pub struct Activity {
+    pub name: &'static str,
+    pub year: i64,
+    pub all_time: i64,
+}
+
+/// Commits in each hour of the day over some period.
+pub struct Hours {
+    pub name: &'static str,
+    pub counts: [i64; 24],
 }
 
 pub struct RepoStat {
@@ -39,34 +38,53 @@ pub struct RepoStat {
     pub lang: Option<String>,
     /// The description on one line, if there is one.
     pub about: Option<String>,
+    /// Days since the last push.
+    pub idle: Option<i64>,
 }
 
 pub struct Summary {
     pub total: i64,
+    pub total_all_time: i64,
     pub active: usize,
     pub best_week: i64,
     pub weekly: Vec<i64>,
-    /// Every day, partial weeks included, because the year heatmap should
-    /// still show today. Only the sparkline drops the unfinished weeks.
-    pub weeks: Vec<Vec<Day>>,
-    pub current: Streak,
-    pub longest: Streak,
-    pub by_size: Vec<Count>,
-    pub by_repo: Vec<Count>,
+    /// Runs of consecutive days with at least one contribution.
+    pub streak: usize,
+    pub longest_streak: usize,
+    /// Every main language, most repos first. None if private repos could not be
+    /// fetched, rather than a total that jumps around.
+    pub langs: Option<Vec<Lang>>,
     pub top_repos: Vec<RepoStat>,
-    pub activity: Vec<Count>,
-    /// Monday first.
-    pub by_weekday: [i64; 7],
+    pub recent_repos: Vec<RepoStat>,
+    pub activity: [Activity; 4],
+    /// None if the commit times could not be fetched.
+    pub hours: Option<[Hours; 3]>,
     pub followers: i64,
     pub following: i64,
     pub stars: i64,
 }
 
 impl Summary {
-    pub fn new(user: User) -> Self {
-        let activity = activity(&user.contributions_collection);
+    pub fn new(login: &str, user: User) -> Self {
+        let today = OffsetDateTime::now_utc().date();
+        let activity = activity(&user.contributions_collection, &user.years);
+        let total_all_time = user
+            .years
+            .iter()
+            .map(|y| y.contribution_calendar.total_contributions)
+            .sum();
         let calendar = user.contributions_collection.contribution_calendar;
         let repos = user.repositories.nodes;
+        let (langs, hours) = user
+            .extra
+            .map(|extra| {
+                let committed = &user.contributions_collection.by_repo;
+                (
+                    languages(&repos, committed, &extra.private_repos, login),
+                    hours(&extra.commit_times, today),
+                )
+            })
+            .unzip();
 
         let weeks: Vec<Vec<Day>> = calendar
             .weeks
@@ -75,53 +93,39 @@ impl Summary {
             .collect();
         let days: Vec<&Day> = weeks.iter().flatten().collect();
 
-        let today = OffsetDateTime::now_utc().date().to_string();
-        let weekly = full_weeks(&weeks, &today);
-        let (current, longest) = streaks(&days);
-        let (by_size, by_repo) = languages(&repos);
-
-        let mut by_weekday = [0; 7];
-        for d in &days {
-            by_weekday[(d.weekday + 6) % 7] += d.count;
-        }
+        let weekly = full_weeks(&weeks, &today.to_string());
+        let (streak, longest_streak) = streaks(&days);
 
         Summary {
             total: calendar.total_contributions,
+            total_all_time,
             active: days.iter().filter(|d| d.count > 0).count(),
             best_week: weekly.iter().copied().max().unwrap_or(0),
             weekly,
-            current,
-            longest,
-            by_size,
-            by_repo,
-            top_repos: top_repos(&repos, 6),
+            streak,
+            longest_streak,
+            langs,
+            top_repos: top_repos(&repos, today),
+            recent_repos: recent_repos(&repos, login, today),
             activity,
-            by_weekday,
+            hours,
             followers: user.followers.total_count,
             following: user.following.total_count,
             stars: repos.iter().map(|r| r.stars).sum(),
-            weeks,
         }
     }
 }
 
-/// The current and longest runs. A zero on the final day does not break the
+/// The lengths of the current and longest runs. A zero on the final day does not break the
 /// current streak, since the day isn't over yet. Any earlier zero does.
-fn streaks(days: &[&Day]) -> (Streak, Streak) {
-    let mut longest: &[&Day] = &[];
-    for run in days.split(|d| d.count == 0) {
-        if run.len() > longest.len() {
-            longest = run;
-        }
-    }
-
+fn streaks(days: &[&Day]) -> (usize, usize) {
     let tail = match days {
         [rest @ .., last] if last.count == 0 => rest,
         _ => days,
     };
-    let current = tail.rsplit(|d| d.count == 0).next().unwrap_or(&[]);
-
-    (Streak::of(current), Streak::of(longest))
+    let current = tail.iter().rev().take_while(|d| d.count > 0).count();
+    let longest = days.split(|d| d.count == 0).map(<[_]>::len).max();
+    (current, longest.unwrap_or(0))
 }
 
 /// Totals for the complete weeks that ended before today.
@@ -133,63 +137,137 @@ fn full_weeks(weeks: &[Vec<Day>], today: &str) -> Vec<i64> {
         .collect()
 }
 
-/// Top five by count, ties by name so runs never reshuffle.
-fn rank(counts: HashMap<&str, i64>) -> Vec<Count> {
-    let mut out: Vec<_> = counts.into_iter().collect();
-    out.sort_by_key(|&(name, value)| (Reverse(value), name));
-    out.truncate(5);
-    out.into_iter()
-        .map(|(name, value)| Count {
+/// Main languages by number of repos, ties by which was pushed to last. Covers
+/// the user's own repos, plus the public ones of other people and orgs that they
+/// put more than a stray fix into.
+fn languages(
+    repos: &[Repo],
+    committed: &[RepoCommits],
+    private: &[PrivateRepo],
+    login: &str,
+) -> Vec<Lang> {
+    const MIN_COMMITS: i64 = 3;
+    /// What GitHub calls a language but nobody would.
+    const SKIPPED: [&str; 1] = ["Dockerfile"];
+
+    let owned = repos.iter().map(|r| (&r.language, &r.pushed_at));
+    let private = private
+        .iter()
+        .filter(|r| !r.is_fork)
+        .map(|r| (&r.language, &r.pushed_at));
+    let elsewhere = committed
+        .iter()
+        .filter(|c| c.commits.total_count >= MIN_COMMITS)
+        .map(|c| &c.repository)
+        .filter(|r| !r.is_private && !r.is_fork && !r.owner.login.eq_ignore_ascii_case(login))
+        .map(|r| (&r.language, &r.pushed_at));
+
+    let mut found: HashMap<&str, (i64, Option<&str>)> = HashMap::new();
+    for (language, pushed_at) in owned.chain(private).chain(elsewhere) {
+        let Some(language) = language else { continue };
+        if SKIPPED.contains(&language.name.as_str()) {
+            continue;
+        }
+        let (count, last_push) = found.entry(&language.name).or_default();
+        *count += 1;
+        *last_push = (*last_push).max(pushed_at.as_deref());
+    }
+    let mut langs: Vec<_> = found.into_iter().collect();
+    langs.sort_by_key(|&(name, rank)| (Reverse(rank), name));
+    langs
+        .into_iter()
+        .map(|(name, (repos, _))| Lang {
             name: name.into(),
-            value,
+            repos,
         })
         .collect()
 }
 
-fn languages(repos: &[Repo]) -> (Vec<Count>, Vec<Count>) {
-    let (mut sizes, mut counts) = (HashMap::new(), HashMap::new());
-    for repo in repos {
-        for l in repo.languages() {
-            *sizes.entry(l.node.name.as_str()).or_default() += l.size;
-        }
-        if let Some(lang) = repo.main_language() {
-            *counts.entry(lang).or_default() += 1;
-        }
-    }
-    (rank(sizes), rank(counts))
-}
-
-fn top_repos(repos: &[Repo], n: usize) -> Vec<RepoStat> {
+/// The most starred repos, ties by name.
+fn top_repos(repos: &[Repo], today: Date) -> Vec<RepoStat> {
     let mut rows: Vec<&Repo> = repos.iter().collect();
     rows.sort_by_key(|r| (Reverse(r.stars), r.name.as_str()));
-    rows.into_iter()
-        .take(n)
+    listed(&rows, today)
+}
+
+/// The last pushed to, minus the profile repo, which the bot touches daily.
+fn recent_repos(repos: &[Repo], login: &str, today: Date) -> Vec<RepoStat> {
+    let mut rows: Vec<&Repo> = repos
+        .iter()
+        .filter(|r| r.pushed_at.is_some() && !r.name.eq_ignore_ascii_case(login))
+        .collect();
+    rows.sort_by_key(|r| Reverse(r.pushed_at.as_deref()));
+    listed(&rows, today)
+}
+
+fn listed(repos: &[&Repo], today: Date) -> Vec<RepoStat> {
+    repos
+        .iter()
+        .take(LISTED)
         .map(|r| RepoStat {
             name: r.name.clone(),
             stars: r.stars,
-            lang: r.main_language().map(str::to_lowercase),
+            lang: r.language.as_ref().map(|l| l.name.to_lowercase()),
             about: r
                 .description
                 .as_deref()
                 .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
                 .filter(|d| !d.is_empty()),
+            idle: r
+                .pushed_at
+                .as_deref()
+                .and_then(parse_date)
+                .map(|d| (today - d).whole_days()),
         })
         .collect()
 }
 
-/// The four kinds, high to low. The sort is stable, so equal counts keep the
-/// order declared here.
-fn activity(c: &Contributions) -> Vec<Count> {
-    let mut rows = [
-        ("commits", c.total_commit_contributions),
-        ("pull requests", c.total_pull_request_contributions),
-        ("reviews", c.total_pull_request_review_contributions),
-        ("issues", c.total_issue_contributions),
+/// The date of an ISO timestamp.
+fn parse_date(iso: &str) -> Option<Date> {
+    let mut parts = iso.get(..10)?.split('-');
+    let year = parts.next()?.parse().ok()?;
+    let month: u8 = parts.next()?.parse().ok()?;
+    let day = parts.next()?.parse().ok()?;
+    Date::from_calendar_date(year, Month::try_from(month).ok()?, day).ok()
+}
+
+fn activity(year: &Contributions, years: &[Contributions]) -> [Activity; 4] {
+    type Kind = (&'static str, fn(&Contributions) -> i64);
+    let kinds: [Kind; 4] = [
+        ("commits", |c| c.total_commit_contributions),
+        ("issues", |c| c.total_issue_contributions),
+        ("pull requests", |c| c.total_pull_request_contributions),
+        ("reviews", |c| c.total_pull_request_review_contributions),
+    ];
+    kinds.map(|(name, count)| Activity {
+        name,
+        year: count(year),
+        all_time: years.iter().map(count).sum(),
+    })
+}
+
+fn hours(times: &[String], today: Date) -> [Hours; 3] {
+    let commits: Vec<(i64, usize)> = times
+        .iter()
+        .filter_map(|t| {
+            let utc: i64 = t.get(11..13)?.parse().ok()?;
+            let local = utc + UTC_OFFSET;
+            let date = parse_date(t)? + Duration::days(local.div_euclid(24));
+            Some(((today - date).whole_days(), local.rem_euclid(24) as usize))
+        })
+        .collect();
+    [
+        ("last 7 days", 7),
+        ("last 3 months", 91),
+        ("last year", 365),
     ]
-    .map(|(name, value)| Count {
-        name: name.into(),
-        value,
-    });
-    rows.sort_by_key(|r| Reverse(r.value));
-    rows.into()
+    .map(|(name, days)| {
+        let mut counts = [0; 24];
+        for &(age, hour) in &commits {
+            if age < days {
+                counts[hour] += 1;
+            }
+        }
+        Hours { name, counts }
+    })
 }
