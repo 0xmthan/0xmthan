@@ -37,6 +37,8 @@ pub struct RepoStat {
     pub name: String,
     pub stars: i64,
     pub lang: Option<String>,
+    /// The description on one line, if there is one.
+    pub about: Option<String>,
 }
 
 pub struct Summary {
@@ -92,7 +94,7 @@ impl Summary {
             longest,
             by_size,
             by_repo,
-            top_repos: top_repos(&repos, 5),
+            top_repos: top_repos(&repos, 6),
             activity,
             by_weekday,
             followers: user.followers.total_count,
@@ -166,6 +168,11 @@ fn top_repos(repos: &[Repo], n: usize) -> Vec<RepoStat> {
             name: r.name.clone(),
             stars: r.stars,
             lang: r.main_language().map(str::to_lowercase),
+            about: r
+                .description
+                .as_deref()
+                .map(|d| d.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|d| !d.is_empty()),
         })
         .collect()
 }

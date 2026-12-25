@@ -1,6 +1,6 @@
 use crate::summary::Summary;
 use crate::svg::{
-    Num, Text, WIDTH, advance, delay, document, fade_group, meter, peak, text, title, wipe,
+    Num, Text, WIDTH, clamp, delay, document, fade_group, meter, peak, text, title, wipe,
 };
 
 struct Row {
@@ -76,37 +76,6 @@ pub fn activity(s: &Summary) -> String {
         label: text(0, layout.y(i) + 8, 11, &r.name).emph(),
         shown: r.value.to_string(),
         value: r.value,
-    });
-    layout.draw(rows.collect())
-}
-
-/// Top starred repos, language in dim ink.
-pub fn repos(s: &Summary) -> String {
-    const NAME_W: i64 = 250;
-    let layout = Layout {
-        clip: "rr",
-        title: "TOP REPOS",
-        name_w: NAME_W,
-        value_w: 34,
-        first: 24,
-        pitch: 24,
-        stagger: 0.06,
-    };
-    let rows = s.top_repos.iter().enumerate().map(|(i, r)| {
-        let lang_w = r
-            .lang
-            .as_ref()
-            .map_or(0.0, |l| advance(l, 10) + advance("  ", 11));
-        let room = (NAME_W - 10) as f64 - lang_w;
-        let mut name = clamp(&r.name, (room / advance("0", 11)) as usize);
-        if let Some(lang) = &r.lang {
-            name += &format!(r#"  <tspan class="m-f" font-size="10">{lang}</tspan>"#);
-        }
-        Row {
-            label: text(0, layout.y(i) + 8, 11, name).emph(),
-            shown: format!("&#9733; {}", r.stars),
-            value: r.stars,
-        }
     });
     layout.draw(rows.collect())
 }
@@ -189,12 +158,4 @@ pub fn langs(s: &Summary) -> String {
         p += &cursor;
     }
     document(26 + rows * PITCH + 6, &p)
-}
-
-/// `s` cut to at most `n` characters, ending in dots if anything was lost.
-fn clamp(s: &str, n: usize) -> String {
-    if s.chars().count() <= n {
-        return s.into();
-    }
-    s.chars().take(n.saturating_sub(3)).collect::<String>() + "..."
 }

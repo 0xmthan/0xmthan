@@ -6,7 +6,7 @@
 
 <img src="./assets/hd-projects.svg" width="620" alt="projects"/>
 
-<img src="./assets/repos.svg" width="620" alt="Top starred repositories and their main language"/>
+<img src="./assets/repos.svg" width="620" alt="My top repositories by stars, with language and description"/>
 
 <img src="./assets/hd-activity.svg" width="620" alt="activity"/>
 

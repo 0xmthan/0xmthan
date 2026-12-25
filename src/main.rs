@@ -42,7 +42,7 @@ fn run() -> Result<()> {
         ("langs.svg".to_string(), draw::langs(&s)),
         ("weekday.svg".to_string(), draw::weekday(&s)),
         ("year.svg".to_string(), draw::year(&s)),
-        ("repos.svg".to_string(), draw::repos(&s)),
+        ("repos.svg".to_string(), draw::projects(&login, &s)),
         ("activity.svg".to_string(), draw::activity(&s)),
     ];
     for word in ["projects", "activity", "stats"] {

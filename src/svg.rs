@@ -290,3 +290,18 @@ pub fn meter(clip: &str, x: f64, y: i64, max: f64, value: i64, top: i64) -> Stri
 pub fn peak(values: impl IntoIterator<Item = i64>) -> i64 {
     values.into_iter().fold(0, i64::max).max(1)
 }
+
+/// `s` cut to at most `n` characters, ending in two dots if anything was lost.
+pub fn clamp(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        return s.into();
+    }
+    s.chars().take(n.saturating_sub(2)).collect::<String>() + ".."
+}
+
+/// Makes outside text, such as a repo description, safe to put in the XML.
+pub fn escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}

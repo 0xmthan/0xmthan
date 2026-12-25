@@ -29,6 +29,7 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
                  privacy: PUBLIC) {
       nodes {
         name
+        description
         stargazerCount
         languages(first: 12, orderBy: {field: SIZE, direction: DESC}) {
           edges { size node { name } }
@@ -105,6 +106,7 @@ pub struct Repositories {
 #[derive(Deserialize)]
 pub struct Repo {
     pub name: String,
+    pub description: Option<String>,
     #[serde(rename = "stargazerCount")]
     pub stars: i64,
     languages: Option<Languages>,
